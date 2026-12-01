@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DecompX – free offline reverse engineering, binary patching and local AI decompiler</title>
+<meta name="description" content="DecompX is a free, open-source, offline reverse engineering workbench for Windows and Linux: disassembler, control-flow graphs, hex editor, string patching, emulation and local AI decompilation with Ollama.">
+<link rel="canonical" href="https://flaxyditto-dev.github.io/DecompX/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="DecompX – offline reverse engineering workbench">
+<meta property="og:description" content="Disassemble, patch and decompile binaries with local AI. Free and open source.">
+<meta property="og:url" content="https://flaxyditto-dev.github.io/DecompX/">
+<meta property="og:image" content="https://flaxyditto-dev.github.io/DecompX/screenshot.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"DecompX","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, Linux","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/license/mit","url":"https://flaxyditto-dev.github.io/DecompX/","codeRepository":"https://github.com/FlaxyDitto-dev/DecompX"}
+</script>
+<style>
+body{margin:0;background:#0d1117;color:#c9d1d9;font:16px/1.6 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:48px 20px}
+h1,h2{color:#00f0ff;line-height:1.25}
+a{color:#00f0ff}
+img{max-width:100%;border:1px solid #30363d;border-radius:8px}
+pre{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:14px;overflow-x:auto;font-family:"JetBrains Mono",Consolas,monospace;font-size:14px}
+.button{display:inline-block;border:1px solid #00f0ff;border-radius:6px;padding:8px 18px;text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+<h1>DecompX</h1>
+<p>A free, open-source, offline-first workbench for reverse engineering, binary analysis, patching and local-AI decompilation. Desktop app and command line, no accounts, no API keys.</p>
+<p><a class="button" href="https://github.com/FlaxyDitto-dev/DecompX">Get it on GitHub</a></p>
+<img src="screenshot.png" alt="DecompX desktop app showing the function list and disassembly of a small program">
+<h2>Features</h2>
+<ul>
+<li>Load PE, ELF, Mach-O and raw binaries</li>
+<li>Disassembly, control-flow graphs, strings, entropy, packer and crypto detection</li>
+<li>Edit text and numbers in compiled programs, including longer text on x86/x86-64 PE and ELF</li>
+<li>Hex editor and assembler patching with undo; the original file is left untouched</li>
+<li>Emulation with Unicorn, binary diffing, YARA and CMake export</li>
+<li>AI decompilation that runs on your own machine through Ollama</li>
+</ul>
+<h2>Install</h2>
+<p>Needs Python 3.10–3.14. On Windows:</p>
+<pre>git clone https://github.com/FlaxyDitto-dev/DecompX.git
+cd DecompX
+py -3.13 -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[gui]"
+.\.venv\Scripts\decompx-gui</pre>
+<p>On Linux:</p>
+<pre>git clone https://github.com/FlaxyDitto-dev/DecompX.git
+cd DecompX
+python3 -m venv .venv
+.venv/bin/pip install -e ".[gui]"
+.venv/bin/decompx-gui</pre>
+<h2>Honest limits</h2>
+<p>This is an early (0.1) project. AI-decompiled code is often wrong, so check it against the disassembly. Testing was mainly on Windows with small programs; DecompX itself has not yet been tested running on Linux.</p>
+<p>MIT licensed. Only analyse and modify software you have the right to.</p>
+</main>
+</body>
+</html>
