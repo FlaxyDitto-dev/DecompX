@@ -1,0 +1,77 @@
+// Build inputs come from environment variables:
+//   DECOMPX_JNI     folder with <abi>/lib{capstone,keystone}.so (packaging/build_native.sh); emulation is not in the app
+//   DECOMPX_PYDEPS  folder with the capstone and keystone Python packages, without native files
+//   DECOMPX_PYTHON  a Python 3.13 interpreter on this computer
+//   DECOMPX_KEYSTORE, DECOMPX_KEYSTORE_PASSWORD  release signing (optional)
+plugins {
+    id "com.android.application"
+    id "com.chaquo.python"
+}
+
+def env = { String name -> System.getenv(name) }
+
+def pythonSources = tasks.register("pythonSources", Sync) {
+    from("../../decompx_core") { into "decompx_core" }
+    from(env("DECOMPX_PYDEPS"))
+    exclude "**/__pycache__/**", "unicorn/**", "emulator.py"
+    into layout.buildDirectory.dir("pythonSources")
+}
+
+android {
+    namespace "io.github.flaxyditto.decompx"
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+
+    defaultConfig {
+        applicationId "io.github.flaxyditto.decompx"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "0.1.0"
+        ndk { abiFilters "arm64-v8a", "x86_64" }
+    }
+    sourceSets { main { jniLibs.srcDirs = [env("DECOMPX_JNI")] } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true  // compressed download; Capstone needs the libraries as files
+            excludes += "**/libunicorn.so"
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        if (env("DECOMPX_KEYSTORE")) {
+            release {
+                storeFile file(env("DECOMPX_KEYSTORE"))
+                storePassword env("DECOMPX_KEYSTORE_PASSWORD")
+                keyAlias "decompx"
+                keyPassword env("DECOMPX_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (env("DECOMPX_KEYSTORE")) signingConfig signingConfigs.release
+        }
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version "3.13"
+        if (env("DECOMPX_PYTHON")) buildPython env("DECOMPX_PYTHON")
+        pip {
+            install "pefile==2024.8.26"
+            install "pyelftools==0.33"
+        }
+    }
+    sourceSets {
+        main { srcDir layout.buildDirectory.dir("pythonSources").get().asFile }
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name.startsWith("merge") && task.name.endsWith("PythonSources")) task.dependsOn pythonSources
+}

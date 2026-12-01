@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1117;color:#c9d1d9;font:15px/1.45 sans-serif}
+header{position:sticky;top:0;background:#161b22;padding:8px;border-bottom:1px solid #30363d}
+button{background:#161b22;color:#00f0ff;border:1px solid #30363d;border-radius:6px;padding:9px 12px;margin:2px;font-size:14px}
+button.on{border-color:#00f0ff}
+input{width:100%;background:#0d1117;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:10px;margin:4px 0;font-size:15px}
+nav{display:flex;overflow-x:auto}
+#view{padding:8px}
+.row{border-bottom:1px solid #21262d;padding:11px 4px;overflow-wrap:anywhere}
+.addr{color:#8b949e;font-family:monospace;margin-right:8px}
+pre{background:#161b22;border-radius:6px;padding:8px;overflow:auto;font:12px/1.5 monospace}
+h3{color:#00f0ff;margin:14px 0 4px}
+#status{color:#d29922;min-height:20px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header>
+<div><button id="open">Open file</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save copy</button></div>
+<nav id="tabs"></nav>
+<div id="status">Open a program (.exe, .dll, ELF, .so) to begin.</div>
+</header>
+<div id="view"></div>
+<script>
+const $ = id => document.getElementById(id);
+const pending = {};
+let next = 1, tab = "Info", current = null, loaded = false;
+
+function call(method, ...args) {
+  return new Promise((resolve, reject) => {
+    const id = next++;
+    pending[id] = {resolve, reject};
+    status("Working…");
+    Native.call(id, method, JSON.stringify(args));
+  });
+}
+function done(id, reply) {
+  const p = pending[id];
+  delete pending[id];
+  if ("error" in reply) { status(reply.error); p.reject(); } else { status(""); p.resolve(reply.ok); }
+}
+function status(text) { $("status").textContent = text; }
+// Text from analysed programs is only ever added with textContent.
+function el(tag, text, parent, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  if (className) node.className = className;
+  if (parent) parent.appendChild(node);
+  return node;
+}
+function row(parent, address, text, onTap) {
+  const node = el("div", null, parent, "row");
+  el("span", address, node, "addr");
+  el("span", text, node);
+  if (onTap) node.onclick = onTap;
+}
+function clear() { $("view").textContent = ""; return $("view"); }
+function field(parent, placeholder, value) {
+  const input = el("input", null, parent);
+  input.placeholder = placeholder;
+  input.value = value || "";
+  input.autocapitalize = "off";
+  input.spellcheck = false;
+  return input;
+}
+
+async function editString(address, text, back) {
+  const view = clear();
+  el("h3", "Edit text at " + address, view);
+  const input = field(view, "new text", text.replace(/\n/g, "\\n"));
+  el("button", "Apply", view).onclick = async () => {
+    const report = await call("set_string", address, input.value.replace(/\\n/g, "\n"));
+    await back();
+    status(report.join("; "));
+  };
+  el("button", "Cancel", view).onclick = back;
+}
+
+async function openFunction(address) {
+  current = address;
+  const data = await call("disasm", address);
+  const lits = await call("literals", address);
+  const view = clear();
+  el("h3", data.name, view);
+  el("button", "← Functions", view).onclick = () => show("Functions");
+  el("button", "Decompile (Ollama)", view).onclick = async () => {
+    status("Asking the local model; this can take minutes…");
+    const code = await call("decompile", address);
+    el("pre", code, view).scrollIntoView();
+  };
+  el("pre", data.text, view);
+  if (lits.strings.length) el("h3", "Text used here (tap to edit)", view);
+  for (const [at, text] of lits.strings) row(view, at, text, () => editString(at, text, () => openFunction(address)));
+  if (lits.constants.length) el("h3", "Numbers (tap to edit)", view);
+  for (const [at, value, asm] of lits.constants) row(view, at, value + "   (" + asm + ")", () => {
+    const v = clear();
+    el("h3", "Change " + value + " at " + at, v);
+    const input = field(v, "new number", String(value));
+    el("button", "Apply", v).onclick = async () => {
+      const report = await call("set_constant", address, at, String(value), input.value);
+      await openFunction(address);
+      status(report.join("; "));
+    };
+    el("button", "Cancel", v).onclick = () => openFunction(address);
+  });
+  el("h3", "Patch assembly", view);
+  const where = field(view, "address, e.g. " + address);
+  const source = field(view, "instructions, e.g. mov eax, 1; ret");
+  el("button", "Patch", view).onclick = async () => {
+    await call("assemble", where.value, source.value);
+    await openFunction(address);
+    status("patched");
+  };
+}
+
+async function searchList(view, method, placeholder, onTap) {
+  const input = field(view, placeholder);
+  const list = el("div", null, view);
+  let latest = 0;
+  const run = async () => {
+    const mine = ++latest;
+    const items = await call(method, input.value);
+    if (mine !== latest) return;
+    list.textContent = "";
+    for (const [address, text] of items) row(list, address, text, () => onTap(address, text));
+  };
+  input.onchange = run;
+  await run();
+}
+
+const views = {
+  async Info() {
+    const data = await call("info");
+    const view = clear();
+    el("h3", data.name, view);
+    el("div", `${data.format}  ${data.arch}  ${data.size} bytes`, view);
+    el("div", `entry ${data.entry} · ${data.functions} functions · ${data.edits} edits`, view);
+    if (data.main) el("button", "Open main", view).onclick = () => openFunction(data.main);
+    el("h3", "Sections", view);
+    for (const [name, address, size, perms] of data.sections) row(view, address, `${name}  ${size}  ${perms}`);
+    if (data.imports.length) el("h3", "Imports", view);
+    for (const name of data.imports) el("div", name, view, "row");
+  },
+  async Functions() { await searchList(clear(), "functions", "filter functions", address => openFunction(address)); },
+  async Strings() {
+    await searchList(clear(), "strings", "search text, then tap to edit",
+      (address, text) => editString(address, text, () => show("Strings")));
+  },
+  async Hex() {
+    const view = clear();
+    const input = field(view, "file offset, e.g. 0x400");
+    const bar = el("div", null, view);
+    const out = el("pre", null, view);
+    let offset = 0;
+    const go = async value => { const d = await call("hexdump", String(value)); offset = d.offset; out.textContent = d.text; };
+    el("button", "Previous", bar).onclick = () => go(Math.max(0, offset - 512));
+    el("button", "Next", bar).onclick = () => go(offset + 512);
+    input.onchange = () => go(input.value);
+    await go(0);
+  }
+};
+
+function show(name) {
+  tab = name;
+  for (const b of $("tabs").children) b.className = b.textContent === name ? "on" : "";
+  return loaded ? views[name]().catch(() => {}) : Promise.resolve();
+}
+for (const name of Object.keys(views)) el("button", name, $("tabs")).onclick = () => show(name);
+
+function opened() { loaded = true; show("Info"); }
+function openPicked(path) { call("open_file", path).then(opened).catch(() => {}); status("Analysing…"); }
+function nativeStatus(text) { status(text); }
+$("open").onclick = () => Native.openFile();
+$("save").onclick = () => loaded ? Native.saveFile() : status("open a file first");
+for (const name of ["undo", "redo"]) $(name).onclick = async () => {
+  const message = await call(name);
+  await show(tab);
+  status(message);
+};
+</script>
+</body>
+</html>

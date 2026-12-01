@@ -8,7 +8,41 @@ No cloud accounts, no API keys.
 
 ![DecompX desktop app](docs/screenshot.png)
 
-## Install
+## Download
+
+Ready-made builds are on the [releases page](https://github.com/FlaxyDitto-dev/DecompX/releases/latest):
+
+| System | File | Notes |
+|---|---|---|
+| Windows x64 | `decompx.exe` (command line), `decompx-gui-windows-x64.zip` (desktop) | Not code-signed, so SmartScreen may warn |
+| Linux x86_64 | `decompx-linux-x86_64`, `decompx-gui-linux-x86_64.tar.gz` | Needs a recent glibc (built on Ubuntu 26.04) |
+| Android 8+ | `DecompX-0.1.0.apk` | Touch app: browse, edit text and numbers, patch, save. No emulation |
+| Termux, Debian/Ubuntu | `.deb`, or the repositories below | Command line only |
+
+### Termux (pkg)
+
+```sh
+mkdir -p $PREFIX/etc/apt/keyrings $PREFIX/etc/apt/sources.list.d
+curl -fsSL https://flaxyditto-dev.github.io/DecompX/apt/decompx.asc -o $PREFIX/etc/apt/keyrings/decompx.asc
+echo "deb [signed-by=$PREFIX/etc/apt/keyrings/decompx.asc] https://flaxyditto-dev.github.io/DecompX/apt/termux stable main" > $PREFIX/etc/apt/sources.list.d/decompx.list
+pkg update
+pkg install decompx
+```
+
+### Debian / Ubuntu amd64 (apt)
+
+```sh
+sudo mkdir -p /etc/apt/keyrings
+sudo curl -fsSL https://flaxyditto-dev.github.io/DecompX/apt/decompx.asc -o /etc/apt/keyrings/decompx.asc
+echo "deb [signed-by=/etc/apt/keyrings/decompx.asc] https://flaxyditto-dev.github.io/DecompX/apt/debian stable main" | sudo tee /etc/apt/sources.list.d/decompx.list
+sudo apt update
+sudo apt install decompx
+```
+
+These are this project's own repositories, not the official Termux or Debian ones. Packages that include
+Keystone and Unicorn are distributed under GPL-2.0; see [third-party notices](packaging/THIRD_PARTY.md).
+
+## Install from source
 
 Python 3.10–3.14.
 
@@ -102,6 +136,12 @@ Small takes `secret 30` as arguments.
 - Fat Mach-O files: only the first slice is analysed. Mach-O imports have no addresses.
 - The built-in FLIRT-style signature set is tiny; use `analyzer.make_signature` to build your own.
 - Byte diffing compares equal offsets (ideal for patches, noisy after a relink).
+
+## Building the packages
+
+- `packaging/build_native.sh <capstone|keystone|unicorn> <arm64-v8a|x86_64>` cross-compiles the engines with the Android NDK.
+- `python packaging/build_debs.py --help` builds the `.deb` files and signed apt repository.
+- `android/` is a Gradle project (Chaquopy); its inputs are listed at the top of `android/app/build.gradle`.
 
 ## Tests
 

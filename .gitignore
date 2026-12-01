@@ -7,3 +7,6 @@ dist/
 .pytest_cache/
 examples/build/
 *.dcx
+android/.gradle/
+android/local.properties
+*.jks

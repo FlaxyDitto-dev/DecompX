@@ -13,12 +13,12 @@
 <meta property="og:image" content="https://flaxyditto-dev.github.io/DecompX/screenshot.png">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"DecompX","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, Linux","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/license/mit","url":"https://flaxyditto-dev.github.io/DecompX/","codeRepository":"https://github.com/FlaxyDitto-dev/DecompX"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"DecompX","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, Linux, Android","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/license/mit","url":"https://flaxyditto-dev.github.io/DecompX/","codeRepository":"https://github.com/FlaxyDitto-dev/DecompX"}
 </script>
 <style>
 body{margin:0;background:#0d1117;color:#c9d1d9;font:16px/1.6 system-ui,sans-serif}
 main{max-width:860px;margin:auto;padding:48px 20px}
-h1,h2{color:#00f0ff;line-height:1.25}
+h1,h2,h3{color:#00f0ff;line-height:1.25}
 a{color:#00f0ff}
 img{max-width:100%;border:1px solid #30363d;border-radius:8px}
 pre{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:14px;overflow-x:auto;font-family:"JetBrains Mono",Consolas,monospace;font-size:14px}
@@ -31,6 +31,20 @@ pre{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:14px;o
 <p>A free, open-source, offline-first workbench for reverse engineering, binary analysis, patching and local-AI decompilation. Desktop app and command line, no accounts, no API keys.</p>
 <p><a class="button" href="https://github.com/FlaxyDitto-dev/DecompX">Get it on GitHub</a></p>
 <img src="screenshot.png" alt="DecompX desktop app showing the function list and disassembly of a small program">
+<h2>Downloads</h2>
+<p><a href="https://github.com/FlaxyDitto-dev/DecompX/releases/latest">Windows, Linux, Android (APK) and .deb builds</a>. The Android app is a smaller touch version without emulation.</p>
+<h3>Termux</h3>
+<pre>mkdir -p $PREFIX/etc/apt/keyrings $PREFIX/etc/apt/sources.list.d
+curl -fsSL https://flaxyditto-dev.github.io/DecompX/apt/decompx.asc -o $PREFIX/etc/apt/keyrings/decompx.asc
+echo "deb [signed-by=$PREFIX/etc/apt/keyrings/decompx.asc] https://flaxyditto-dev.github.io/DecompX/apt/termux stable main" > $PREFIX/etc/apt/sources.list.d/decompx.list
+pkg update
+pkg install decompx</pre>
+<h3>Debian / Ubuntu amd64</h3>
+<pre>sudo mkdir -p /etc/apt/keyrings
+sudo curl -fsSL https://flaxyditto-dev.github.io/DecompX/apt/decompx.asc -o /etc/apt/keyrings/decompx.asc
+echo "deb [signed-by=/etc/apt/keyrings/decompx.asc] https://flaxyditto-dev.github.io/DecompX/apt/debian stable main" | sudo tee /etc/apt/sources.list.d/decompx.list
+sudo apt update
+sudo apt install decompx</pre>
 <h2>Features</h2>
 <ul>
 <li>Load PE, ELF, Mach-O and raw binaries</li>
@@ -40,7 +54,7 @@ pre{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:14px;o
 <li>Emulation with Unicorn, binary diffing, YARA and CMake export</li>
 <li>AI decompilation that runs on your own machine through Ollama</li>
 </ul>
-<h2>Install</h2>
+<h2>Install from source</h2>
 <p>Needs Python 3.10–3.14. On Windows:</p>
 <pre>git clone https://github.com/FlaxyDitto-dev/DecompX.git
 cd DecompX

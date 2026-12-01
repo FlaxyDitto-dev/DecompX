@@ -1,0 +1,32 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: DecompX
+Label: DecompX
+Suite: stable
+Codename: stable
+Date: Tue, 01 Dec 2026 11:59:07 UTC
+Architectures: aarch64 x86_64
+Components: main
+SHA256:
+ 04d637727078262b11d48dd3577957be449f715d65494efddf47a19f0a70a56c 486 main/binary-aarch64/Packages
+ d6394e8f976c5da614062c71fd4546eb3b511e7d6eb4c4dd963f15ed2c33c983 356 main/binary-aarch64/Packages.gz
+ 6087ab13ef04e232daa553b17dff0e603a6cc7ef41f8c1bc5b22a8b2428fb1e9 484 main/binary-x86_64/Packages
+ 340960aa19309f42244e8c3327e8930a1e6f7b08a8305ceb2e6fe0ea84ffa29e 357 main/binary-x86_64/Packages.gz
+
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCgAdFiEEqkTfLhpJ5qTVZbfD0zTg0aivJK8FAmsOtosACgkQ0zTg0aiv
+JK+XOg/8DCtLWlBwXdMI/KdzUkIavbLPhLydccrSQNW6U+3+6mLLXnkRS9odqovp
+U7ROw/rWRvm7TWLo+Qj7HyHJH3451WaqjcQl0xi+NInFPNqAAUPcd9f3fmIgKMRD
+YB9HTZS/xg2fkmPIRrCTzuqABmm434kUPcaw8qgjDgwKibE57PhTQ1W0ISaEfzep
+sPNtKAtcLsP0jJGbBAFwn8QI8wglxAGctSwooBTZKcOCA1P7mysRTYuLc2INagWK
+CfFv+CaEcCJJ/PV2iU7U5hZX3QFC1kTu2L7NLv7Puf6elfFinL9IPg3Af3dBkK8D
+8UF3cRLYsZ6wx0OQexwwhpdQtZoCYXqUxu/SGqlH2tXsX74ezT/daxWB78JJE2AN
+CXqNoeCsrQj2rOLDq5JgGizDABMdC5jxz2N508CBetC7t9gCH8BcRmv9FTKP6kNa
+XNYYLnpEdLZHM1y6K9yyyGRf05RmsKDCWEi8Lr4XLWp9PKiikZYSadQE8W1IAAux
+SKH1giHqDznnp+cJgbiD0VuScNdNY0RSBC2jWic0h1nrbaZFwM82DhJIxep1pPSP
+Q3QmDPrNZ1jK7+rt5nv4q/d18JdMqFED4e/S3FEwnoedW4xZr0uRYDb0AZWSl9hR
+2vaaqnEijr1shzRW+49vZtoSJ8MlWkDb62MC+vrQeheTDTPswMY=
+=jv5R
+-----END PGP SIGNATURE-----
