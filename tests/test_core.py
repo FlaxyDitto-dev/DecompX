@@ -3,9 +3,12 @@ import hashlib
 import shutil
 import subprocess
 
+import struct
+import zipfile
 import pytest
+from decompx_core import disasm as dis
 
-from decompx_core import ai_engine, asm_text, local_ai, analyzer, cfg, diff_engine, emulator, exporter, loader, structs
+from decompx_core import ai_engine, asm_text, formats, local_ai, analyzer, cfg, diff_engine, emulator, exporter, loader, structs
 from decompx_core.disasm import disassemble
 from decompx_core.patcher import PatchError, Patcher, assemble
 from decompx_core.session import Session
@@ -391,3 +394,97 @@ def test_find_user_main_in_stripped_executable(tmp_path):
     assert address == known.resolve("main") and address != s.binary.entry, how
     context = ai_engine.function_context(s.binary, s.function(address), s.names())
     assert "rip" not in context and "hello from user code" in context
+
+
+def _xbe(tmp_path):
+    base, code = 0x10000, b"\x55\x89\xe5\x5d\xc3"
+    data = bytearray(0x2000)
+    data[:4] = b"XBEH"
+    for offset, value in ((0x104, base), (0x11C, 1), (0x120, base + 0x200),
+                          (0x128, 0x11000 ^ 0xA8FC57AB), (0x158, 0x11100 ^ 0x5B6D40B6)):
+        struct.pack_into("<I", data, offset, value)
+    struct.pack_into("<6I", data, 0x200, 4, 0x11000, 0x200, 0x1000, 0x200, base + 0x300)
+    data[0x300:0x306] = b".text\0"
+    data[0x1000:0x1000 + len(code)] = code
+    struct.pack_into("<II", data, 0x1100, 0x80000007, 0)
+    path = tmp_path / "default.xbe"
+    path.write_bytes(data)
+    return path
+
+
+def test_original_xbox_executable(tmp_path):
+    session = Session(_xbe(tmp_path))
+    b = session.binary
+    assert (b.fmt, b.arch, b.entry) == ("XBE", "x86", 0x11000)
+    assert [x.name for x in b.imports] == ["ord_7"]
+    assert [i.mnemonic for i in session.function("entry").instructions] == ["push", "mov", "pop", "ret"]
+
+
+def _xex(tmp_path, encryption=0, compression=1):
+    base = 0x82000000
+    image = bytearray(0x400)
+    image[:2] = b"MZ"
+    struct.pack_into("<I", image, 0x3C, 0x80)
+    image[0x80:0x84] = b"PE\0\0"
+    struct.pack_into("<HH", image, 0x84, 0x1F2, 1)
+    struct.pack_into("<H", image, 0x94, 0xE0)
+    header = 0x80 + 24 + 0xE0
+    image[header:header + 8] = b".text\0\0\0"
+    struct.pack_into("<II", image, header + 8, 0x100, 0x1000)
+    struct.pack_into("<I", image, header + 36, 0x60000020)
+    code = bytes.fromhex("38600007" "4e800020")  # li r3, 7 ; blr
+    data = bytearray(0x1000)
+    data[:4] = b"XEX2"
+    struct.pack_into(">I", data, 8, 0x1000)
+    struct.pack_into(">I", data, 20, 3)
+    struct.pack_into(">6I", data, 24, 0x3FF, 0x100, 0x10100, base + 0x1000, 0x10201, base)
+    # Basic compression: headers, a gap of zeros up to 0x1000, then the code.
+    struct.pack_into(">IHH4I", data, 0x100, 24, encryption, compression, 0x400, 0xC00, 0x100, 0)
+    path = tmp_path / "default.xex"
+    path.write_bytes(data + image + code.ljust(0x100, b"\0"))
+    return path
+
+
+def test_xbox_360_executable(tmp_path):
+    session = Session(_xex(tmp_path))
+    b = session.binary
+    assert (b.fmt, b.arch, b.endian, b.entry, b.bits) == ("XEX", "ppc64", "big", 0x82001000, 32)
+    assert [i.mnemonic for i in session.function("entry").instructions] == ["li", "blr"]
+    assert b.va_to_offset(0x82001000) == 0x1400
+
+
+@pytest.mark.parametrize("encryption,compression,word", [(1, 1, "encrypted"), (0, 2, "LZX")])
+def test_protected_or_packed_xex_is_refused(tmp_path, encryption, compression, word):
+    with pytest.raises(ValueError, match=word):
+        loader.load(_xex(tmp_path, encryption, compression))
+
+
+def test_apk_opens_its_best_native_library_and_unpacks_safely(tmp_path):
+    xbe = _xbe(tmp_path).read_bytes()
+    apk = tmp_path / "app.apk"
+    with zipfile.ZipFile(apk, "w") as z:
+        z.writestr("lib/x86/libother.so", b"not it")
+        z.writestr("lib/arm64-v8a/libmain.so", xbe)
+        z.writestr("../escape.so", b"x")
+        z.writestr("classes.dex", b"dex\n")
+    b = loader.load(apk)
+    assert b.fmt == "XBE" and "lib/arm64-v8a/libmain.so" in b.note
+    written = formats.unpack(apk, tmp_path / "out")
+    assert len(written) == 3 and all((tmp_path / "out") in p.parents for p in written)
+
+
+@pytest.mark.parametrize("arch,endian,code,kinds", [
+    ("ppc", "big", "4800000948000008" "4e800020" "41820008" "4e800421", ["call", "jump", "ret", "cjump", "call"]),
+    ("riscv64", "little", "ef008000" "63040500" "67800000", ["call", "cjump", "ret"]),
+])
+def test_new_architectures_control_flow(arch, endian, code, kinds):
+    insns = dis.disassemble(bytes.fromhex(code), 0x1000, arch, endian)
+    assert [i.kind for i in insns] == kinds
+    assert insns[0].target == 0x1008
+
+
+def test_unknown_instructions_do_not_cut_a_function_short(tmp_path):
+    code = bytes.fromhex("3325a520" "0525" "8280")  # sh1add (unknown to Capstone 5), addiw, ret
+    b = loader.load_raw(tmp_path / "x", bytearray(code), "riscv64", 0x1000)
+    f = cfg.build_function(b, 0x1000)
+    assert [i.size for i in f.instructions] == [4, 2, 2] and f.instructions[-1].kind == "ret"

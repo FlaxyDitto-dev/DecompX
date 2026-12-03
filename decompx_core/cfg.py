@@ -79,7 +79,9 @@ def build_function(binary: Binary, address: int, name: str = "", md=None,
         while pc not in insns and binary.is_code(pc) and len(insns) < MAX_INSNS:
             got = disassemble(binary.read(pc, 16), pc, binary.arch, count=1, md=md)
             if not got:
-                break
+                got = _unknown(binary, pc)
+                if not got:
+                    break
             ins = got[0]
             insns[pc] = ins
             nxt = ins.end
@@ -130,11 +132,25 @@ def build_function(binary: Binary, address: int, name: str = "", md=None,
     return func
 
 
+def _unknown(binary: Binary, pc: int) -> list[Insn]:
+    """Step over an instruction Capstone does not know (vector extensions on PowerPC and RISC-V)."""
+    if not binary.arch.startswith(("ppc", "riscv")):
+        return []
+    head = binary.read(pc, 4)
+    size = 2 if binary.arch.startswith("riscv") and head and head[0] & 3 != 3 else 4
+    if len(head) < size or not any(head[:size]):
+        return []
+    return [Insn(pc, size, head[:size], ".word" if size == 4 else ".half",
+                 f"0x{int.from_bytes(head[:size], binary.endian):0{size * 2}x}")]
+
+
 def _prologue_candidates(binary: Binary):
     patterns = {
         "x86": [b"\x55\x8b\xec", b"\x55\x89\xe5"],
         "x86_64": [b"\x55\x48\x89\xe5", b"\xf3\x0f\x1e\xfa", b"\x48\x89\x5c\x24"],
     }.get(binary.arch, [])
+    if binary.arch.startswith("ppc") and binary.endian == "big":
+        patterns = [b"\x7d\x88\x02\xa6", b"\x7c\x08\x02\xa6"]  # mflr r12 / mflr r0
     for s in binary.sections:
         if not s.executable:
             continue
@@ -144,7 +160,8 @@ def _prologue_candidates(binary: Binary):
             while i >= 0:
                 va = s.vaddr + i
                 # Require alignment or preceding padding to limit false positives.
-                if va % 16 == 0 or (i and blob[i - 1] in (0xCC, 0x90, 0xC3)):
+                if va % 16 == 0 or (binary.arch.startswith("ppc") and va % 4 == 0) or (
+                        i and blob[i - 1] in (0xCC, 0x90, 0xC3)):
                     yield va
                 i = blob.find(p, i + 1)
 

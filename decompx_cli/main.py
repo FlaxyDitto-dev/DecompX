@@ -14,7 +14,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.tree import Tree
 
-from decompx_core import ai_engine, analyzer, diff_engine, disasm as dis, emulator, exporter, local_ai, textedit
+from decompx_core import ai_engine, analyzer, diff_engine, disasm as dis, emulator, exporter, formats, local_ai, textedit
 from decompx_core.patcher import PatchError
 from decompx_core.session import Session
 
@@ -92,6 +92,8 @@ def info(file: Path = FILE, project: Optional[Path] = PROJECT, arch: Optional[st
     console.print(f"[bold cyan]{safe(file.name)}[/]  {b.fmt}  {b.arch}  {b.endian}-endian  "
                   f"base=0x{b.base:x}  entry=0x{b.entry:x}  size={len(b.data):,}")
     console.print(f"sha256 {s.sha256}")
+    if b.note:
+        console.print(f"[yellow]{safe(b.note)}[/]")
     t = table("Sections", "name", "address", "vsize", "offset", "rawsize", "perms", "entropy")
     for sec, (_, ent, _) in zip(b.sections, analyzer.section_entropy(b)):
         t.add_row(safe(sec.name), f"0x{sec.vaddr:x}", f"0x{sec.vsize:x}", f"0x{sec.offset:x}",
@@ -113,6 +115,15 @@ def info(file: Path = FILE, project: Optional[Path] = PROJECT, arch: Optional[st
         for a, f in s.functions.items():
             t.add_row(f"0x{a:x}", safe(f.name), str(len(f.blocks)), str(f.size))
         console.print(t)
+
+
+@command()
+def unpack(package: Path = FILE, output: Path = typer.Option(..., "--output", "-o", help="Folder to write into")):
+    """Extract the native libraries and programs from an APK or other zip package."""
+    written = formats.unpack(package, output)
+    for path in written:
+        console.print(safe(path))
+    console.print(f"{len(written)} files")
 
 
 @command()

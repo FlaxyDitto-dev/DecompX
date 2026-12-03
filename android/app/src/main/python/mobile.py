@@ -41,7 +41,7 @@ def info():
     s = _session()
     b = s.binary
     main = s.user_main()
-    return {"name": b.path.name, "format": b.fmt, "arch": b.arch, "entry": hex(b.entry), "size": len(b.data),
+    return {"name": b.path.name, "note": b.note, "format": b.fmt, "arch": b.arch, "entry": hex(b.entry), "size": len(b.data),
             "functions": len(s.functions), "main": hex(main[0]) if main else None,
             "sections": [[x.name, hex(x.vaddr), x.size, x.perms] for x in b.sections],
             "imports": [f"{i.library} {i.name}".strip() for i in b.imports[:LIMIT]],

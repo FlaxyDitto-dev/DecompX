@@ -24,7 +24,7 @@ h3{color:#00f0ff;margin:14px 0 4px}
 <header>
 <div><button id="open">Open file</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save copy</button></div>
 <nav id="tabs"></nav>
-<div id="status">Open a program (.exe, .dll, ELF, .so) to begin.</div>
+<div id="status">Open a program (.exe, .dll, .so, ELF, .xbe, .xex, .apk) to begin.</div>
 </header>
 <div id="view"></div>
 <script>
@@ -160,6 +160,7 @@ const views = {
     el("h3", data.name, view);
     el("div", `${data.format}  ${data.arch}  ${data.size} bytes`, view);
     el("div", `entry ${data.entry} · ${data.functions} functions · ${data.edits} edits`, view);
+    if (data.note) el("div", data.note, view);
     if (data.main) el("button", "Open main", view).onclick = () => openFunction(data.main);
     el("h3", "Sections", view);
     for (const [name, address, size, perms] of data.sections) row(view, address, `${name}  ${size}  ${perms}`);

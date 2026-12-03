@@ -210,7 +210,8 @@ class MainWindow(QMainWindow):
         self.emu.set_function(session, None)
         self.chat.reset()
         self.setWindowTitle(f"DecompX · {b.path.name}")
-        self.statusBar().showMessage(f"{b.fmt} {b.arch} · entry 0x{b.entry:x} · {len(session.functions)} functions")
+        self.statusBar().showMessage(f"{b.fmt} {b.arch} · entry 0x{b.entry:x} · {len(session.functions)} functions"
+                                     + (f" · {b.note}" if b.note else ""))
         funcs = session.functions
         first = next((a for a, f in funcs.items() if f.name == "main"),
                      b.entry if b.entry in funcs else next(iter(funcs), None))

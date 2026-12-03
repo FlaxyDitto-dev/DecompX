@@ -16,7 +16,7 @@ Ready-made builds are on the [releases page](https://github.com/FlaxyDitto-dev/D
 |---|---|---|
 | Windows x64 | `decompx.exe` (command line), `decompx-gui-windows-x64.zip` (desktop) | Not code-signed, so SmartScreen may warn |
 | Linux x86_64 | `decompx-linux-x86_64`, `decompx-gui-linux-x86_64.tar.gz` | Needs a recent glibc (built on Ubuntu 26.04) |
-| Android 8+ | `DecompX-0.2.0.apk` | Touch app: browse, edit text and numbers, patch, save, decompile. No emulation |
+| Android 8+ | `DecompX-0.3.0.apk` | Touch app: browse, edit text and numbers, patch, save, decompile. No emulation |
 | Termux, Debian/Ubuntu | `.deb`, or the repositories below | Command line only |
 
 ### Termux (pkg)
@@ -87,6 +87,24 @@ Downloads are checked against pinned checksums. After that everything runs offli
   desktop CPU. Large functions and phones take longer.
 - `DECOMPX_MODEL` / `DECOMPX_ASSISTANT_MODEL` select other GGUF files, `DECOMPX_ENGINE` another `llama-server`,
   and `DECOMPX_HOME` where they are stored.
+
+## Supported files and processors
+
+| File | Notes |
+|---|---|
+| Windows `.exe`, `.dll` | x86, x86-64, ARM, ARM64, PowerPC, RISC-V, MIPS. .NET bytecode is not decompiled |
+| Linux and Android ELF, `.so` | The processors above plus PowerPC64 and RISC-V 32/64 |
+| `.apk` and other zip packages | Opens the main native library; `decompx unpack app.apk -o folder` gets all. Java/Kotlin DEX is not supported |
+| macOS Mach-O | x86, x86-64, ARM, ARM64, PowerPC |
+| Original Xbox `.xbe` | x86. Kernel imports are listed by ordinal |
+| Xbox 360 `.xex` and XEX `.dll` (XEX2) | PowerPC. Unencrypted files that are uncompressed or "basic" compressed only. DecompX does not decrypt; imports are not listed |
+| Xbox One / Series | Only already-unencrypted PE files, which load like Windows ones |
+| Raw code | `--arch` and `--base` |
+
+The Xbox loaders have been tested on hand-built sample files, not on real games. Instructions that the disassembler
+does not know (such as Xbox 360 vector instructions) show as `.word`. Assembling RISC-V and emulating PowerPC or
+RISC-V are not supported. The built-in decompiler model covers x86-64 only; everything else uses the weaker
+assistant model.
 
 ## CLI
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 import capstone as cs
 
-ARCHES = ("x86", "x86_64", "arm", "thumb", "arm64", "mips", "mips64")
+ARCHES = ("x86", "x86_64", "arm", "thumb", "arm64", "mips", "mips64", "ppc", "ppc64", "riscv32", "riscv64")
 
 
 def make_cs(arch: str, endian: str = "little") -> cs.Cs:
@@ -18,6 +18,10 @@ def make_cs(arch: str, endian: str = "little") -> cs.Cs:
         "arm64": (cs.CS_ARCH_ARM64, cs.CS_MODE_ARM | big),
         "mips": (cs.CS_ARCH_MIPS, cs.CS_MODE_MIPS32 | big),
         "mips64": (cs.CS_ARCH_MIPS, cs.CS_MODE_MIPS64 | big),
+        "ppc": (cs.CS_ARCH_PPC, cs.CS_MODE_32 | big),
+        "ppc64": (cs.CS_ARCH_PPC, cs.CS_MODE_64 | big),
+        "riscv32": (cs.CS_ARCH_RISCV, cs.CS_MODE_RISCV32 | cs.CS_MODE_RISCVC),
+        "riscv64": (cs.CS_ARCH_RISCV, cs.CS_MODE_RISCV64 | cs.CS_MODE_RISCVC),
     }
     if arch not in table:
         raise ValueError(f"unsupported architecture {arch!r}; choose from {', '.join(ARCHES)}")
@@ -93,6 +97,36 @@ def _classify(arch: str, i) -> tuple[str, int | None]:
             return "jump", _imm_target(i)
         if n in ("cbz", "cbnz") or (n[:1] == "b" and n[1:] in _ARM_CONDS):
             return "cjump", _imm_target(i)
+    elif arch.startswith("ppc"):
+        n = m.rstrip("+-")  # branch prediction hints
+        if n == "blr":
+            return "ret", None
+        if n in ("bl", "bla", "bctrl", "blrl"):
+            return "call", _imm_target(i)
+        if n in ("b", "ba", "bctr"):
+            return "jump", _imm_target(i)
+        if n.startswith(("beq", "bne", "blt", "ble", "bgt", "bge", "bdn", "bdz", "bso", "bns", "bun", "bnu", "bc")):
+            return "cjump", None if n.endswith(("lr", "ctr")) else _imm_target(i)
+        if n == "trap":
+            return "trap", None
+    elif arch.startswith("riscv"):
+        n = m.removeprefix("c.")
+        offset = _imm_target(i)
+        target = None if offset is None else i.address + offset
+        if n == "ret" or (n == "jr" and ops == "ra"):
+            return "ret", None
+        if n == "jalr":
+            return "call", None
+        if n == "jal":
+            return ("jump" if ops.startswith("zero,") else "call"), target
+        if n == "j":
+            return "jump", target
+        if n == "jr":
+            return "jump", None
+        if n in ("beq", "bne", "blt", "bge", "bltu", "bgeu", "beqz", "bnez", "blez", "bgez", "bltz", "bgtz"):
+            return "cjump", target
+        if n in ("ebreak", "unimp"):
+            return "trap", None
     else:  # mips
         if m == "jr" and ops == "$ra":
             return "ret", None
@@ -138,7 +172,7 @@ def disassemble_range(binary, address: int, count: int = 64) -> list[Insn]:
     """Linear sweep from a virtual address, emitting `.byte` for undecodable bytes."""
     md = make_cs(binary.arch, binary.endian)
     blob = binary.read(address, count * 16)
-    step = {"x86": 1, "x86_64": 1, "thumb": 2}.get(binary.arch, 4)
+    step = {"x86": 1, "x86_64": 1, "thumb": 2, "riscv32": 2, "riscv64": 2}.get(binary.arch, 4)
     out: list[Insn] = []
     pos = 0
     while len(out) < count and pos < len(blob):

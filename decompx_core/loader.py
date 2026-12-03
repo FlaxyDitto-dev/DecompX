@@ -1,4 +1,4 @@
-"""PE, ELF, Mach-O and raw binary loading into one common model."""
+"""PE, ELF, Mach-O, Xbox, packaged and raw binary loading into one common model."""
 from __future__ import annotations
 
 import io
@@ -10,6 +10,8 @@ import pefile
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 from elftools.elf.sections import SymbolTableSection
+
+from . import formats
 
 
 DCX_MAGIC = b"DCXTEXT\0"  # starts every data block DecompX adds
@@ -42,7 +44,7 @@ class Binary:
     path: Path
     data: bytearray
     fmt: str
-    arch: str  # x86, x86_64, arm, thumb, arm64, mips, mips64
+    arch: str  # one of disasm.ARCHES
     endian: str = "little"
     base: int = 0
     entry: int = 0
@@ -51,10 +53,11 @@ class Binary:
     exports: list[Symbol] = field(default_factory=list)
     symbols: list[Symbol] = field(default_factory=list)  # function symbols
     data_symbols: list[Symbol] = field(default_factory=list)  # global variables and objects
+    note: str = ""  # something the user should know about how the file was opened
 
     @property
     def bits(self) -> int:
-        return 64 if self.arch in ("x86_64", "arm64", "mips64") else 32
+        return 64 if self.arch in ("x86_64", "arm64", "mips64", "ppc64", "riscv64") and self.fmt != "XEX" else 32
 
     def section_at(self, va: int) -> Section | None:
         for s in self.sections:
@@ -101,6 +104,19 @@ def load(path: str | Path, arch: str | None = None, base: int = 0) -> Binary:
 
 def _parse(path: Path, data: bytearray, arch: str | None, base: int) -> Binary:
     magic = bytes(data[:4])
+    if magic == b"XBEH":
+        return formats.load_xbe(path, data)
+    if magic == b"XEX2":
+        return formats.load_xex(path, data)
+    if magic in (b"XEX1", b"XEX%", b"XEX-", b"XEX?"):
+        raise ValueError("this early XEX variant is not supported; only XEX2 is")
+    if magic == b"PK\x03\x04" and arch is None:
+        _, member, note = formats.read_package(data)
+        binary = _parse(path, member, None, base)
+        binary.note = note
+        return binary
+    if magic == b"dex\n":
+        raise ValueError("DEX holds Java/Kotlin bytecode, not machine code; DecompX does not decompile it")
     if magic[:2] == b"MZ":
         try:
             return _load_pe(path, data)
@@ -136,11 +152,14 @@ def _load_pe(path: Path, data: bytearray) -> Binary:
     pe.parse_data_directories()
     machine = pe.FILE_HEADER.Machine
     arch = {0x14C: "x86", 0x8664: "x86_64", 0x1C0: "arm", 0x1C4: "thumb",
-            0xAA64: "arm64", 0x166: "mips"}.get(machine)
+            0xAA64: "arm64", 0x166: "mips", 0x1F0: "ppc", 0x5032: "riscv32", 0x5064: "riscv64"}.get(machine)
     if arch is None:
         raise ValueError(f"unsupported PE machine type 0x{machine:x}")
     base = pe.OPTIONAL_HEADER.ImageBase
     b = Binary(path, data, "PE", arch, base=base, entry=base + pe.OPTIONAL_HEADER.AddressOfEntryPoint)
+    directories = pe.OPTIONAL_HEADER.DATA_DIRECTORY
+    if len(directories) > 14 and directories[14].VirtualAddress:
+        b.note = ".NET assembly: its logic is bytecode, which DecompX does not decompile; only native code is shown"
     for s in pe.sections:
         ch = s.Characteristics
         perms = (("r" if ch & 0x40000000 else "-") + ("w" if ch & 0x80000000 else "-")
@@ -191,13 +210,17 @@ def _load_elf(path: Path, data: bytearray) -> Binary:
     elf = ELFFile(io.BytesIO(bytes(data)))
     machine = elf["e_machine"]
     arch = {"EM_386": "x86", "EM_X86_64": "x86_64", "EM_ARM": "arm", "EM_AARCH64": "arm64",
-            "EM_MIPS": "mips" if elf.elfclass == 32 else "mips64"}.get(machine)
+            "EM_MIPS": "mips" if elf.elfclass == 32 else "mips64", "EM_PPC": "ppc", "EM_PPC64": "ppc64",
+            "EM_RISCV": "riscv32" if elf.elfclass == 32 else "riscv64"}.get(machine)
     if arch is None:
         raise ValueError(f"unsupported ELF machine {machine}")
     endian = "little" if elf.little_endian else "big"
     b = Binary(path, data, "ELF", arch, endian=endian, entry=elf["e_entry"])
-    if arch == "arm" and b.entry & 1:
-        b.arch, b.entry = "thumb", b.entry & ~1
+    if arch == "arm":
+        marks = [sym["st_value"] & 1 for s in elf.iter_sections() if isinstance(s, SymbolTableSection)
+                 for sym in s.iter_symbols() if sym["st_info"]["type"] == "STT_FUNC" and sym["st_value"]]
+        if b.entry & 1 or sum(marks) * 2 > len(marks):
+            b.arch, b.entry = "thumb", b.entry & ~1
     for s in elf.iter_sections():
         flags = s["sh_flags"]
         if not flags & 0x2:  # SHF_ALLOC
@@ -219,6 +242,21 @@ def _load_elf(path: Path, data: bytearray) -> Binary:
             if not any(s.name == ".dcx" and s.vaddr == seg["p_vaddr"] for s in b.sections):
                 b.sections.append(Section(".dcx", seg["p_vaddr"], seg["p_memsz"], off, seg["p_filesz"], "r--"))
     b.base = min((s.vaddr for s in b.sections), default=0)
+    # Big-endian 64-bit PowerPC points at descriptors in .opd rather than at the code itself.
+    opd = next((s for s in b.sections if s.name == ".opd"), None) if arch == "ppc64" else None
+
+    relative = {}  # shared libraries leave descriptors empty and fill them in when loaded
+    if opd:
+        for s in elf.iter_sections():
+            if isinstance(s, RelocationSection) and s.is_RELA():
+                relative.update((r["r_offset"], r["r_addend"]) for r in s.iter_relocations() if not r["r_info_sym"])
+
+    def code_address(address):
+        if opd and opd.vaddr <= address < opd.vaddr + opd.size:
+            return int.from_bytes(b.read(address, 8), endian) or relative.get(address, address)
+        return address
+
+    b.entry = code_address(b.entry)
     seen = set()
     for s in elf.iter_sections():
         if isinstance(s, SymbolTableSection):
@@ -227,8 +265,9 @@ def _load_elf(path: Path, data: bytearray) -> Binary:
                 if sym.name and addr and sym["st_info"]["type"] == "STT_OBJECT" and sym["st_shndx"] != "SHN_UNDEF":
                     b.data_symbols.append(Symbol(sym.name, addr, sym["st_size"]))
                 if sym.name and addr and sym["st_info"]["type"] == "STT_FUNC" and sym["st_shndx"] != "SHN_UNDEF":
-                    if arch == "arm":
+                    if arch == "arm":  # also true when b.arch became "thumb"
                         addr &= ~1
+                    addr = code_address(addr)
                     if (sym.name, addr) not in seen:
                         seen.add((sym.name, addr))
                         b.symbols.append(Symbol(sym.name, addr, sym["st_size"]))
@@ -252,7 +291,8 @@ def _load_macho(path: Path, data: bytearray, start: int) -> Binary:
     e = "<" if magic[0] in (0xCE, 0xCF) else ">"
     is64 = magic in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf")
     cputype, _, _, ncmds, _, _ = struct.unpack_from(e + "IIIIII", data, start + 4)
-    arch = {7: "x86", 0x01000007: "x86_64", 12: "arm", 0x0100000C: "arm64"}.get(cputype)
+    arch = {7: "x86", 0x01000007: "x86_64", 12: "arm", 0x0100000C: "arm64", 18: "ppc",
+            0x01000012: "ppc64"}.get(cputype)
     if arch is None:
         raise ValueError(f"unsupported Mach-O cputype 0x{cputype:x}")
     b = Binary(path, data, "Mach-O", arch, endian="little" if e == "<" else "big")

@@ -33,7 +33,10 @@ def assemble(asm: str, arch: str, address: int = 0, endian: str = "little") -> b
         "arm": (ks.KS_ARCH_ARM, ks.KS_MODE_ARM | big), "thumb": (ks.KS_ARCH_ARM, ks.KS_MODE_THUMB | big),
         "arm64": (ks.KS_ARCH_ARM64, ks.KS_MODE_LITTLE_ENDIAN),
         "mips": (ks.KS_ARCH_MIPS, ks.KS_MODE_MIPS32 | big), "mips64": (ks.KS_ARCH_MIPS, ks.KS_MODE_MIPS64 | big),
+        "ppc": (ks.KS_ARCH_PPC, ks.KS_MODE_PPC32 | big), "ppc64": (ks.KS_ARCH_PPC, ks.KS_MODE_PPC64 | big),
     }
+    if arch not in table:
+        raise PatchError(f"assembling {arch} is not supported; patch the bytes directly")
     try:
         encoded, _ = ks.Ks(*table[arch]).asm(asm, address)
     except ks.KsError as exc:
@@ -47,7 +50,12 @@ def nop_bytes(arch: str, length: int, endian: str = "little") -> bytes:
     unit = {
         "x86": b"\x90", "x86_64": b"\x90", "arm": b"\x00\xf0\x20\xe3", "thumb": b"\x00\xbf",
         "arm64": b"\x1f\x20\x03\xd5", "mips": b"\0\0\0\0", "mips64": b"\0\0\0\0",
+        "ppc": b"\x60\0\0\0", "ppc64": b"\x60\0\0\0", "riscv32": b"\x13\0\0\0", "riscv64": b"\x13\0\0\0",
     }[arch]
+    if arch.startswith("ppc") and endian == "little":
+        unit = unit[::-1]
+    if arch.startswith("riscv") and length % 4:
+        unit = b"\x01\0"  # the 2-byte compressed NOP
     if endian == "big" and arch in ("arm", "thumb"):
         unit = unit[::-1]
     if length <= 0 or length % len(unit):

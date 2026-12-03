@@ -50,7 +50,8 @@ sudo apt install decompx
 decompx setup-ai</pre>
 <h2>Features</h2>
 <ul>
-<li>Load PE, ELF, Mach-O and raw binaries</li>
+<li>Load PE (.exe, .dll), ELF (including Linux and Android .so), Mach-O, Xbox .xbe, unprotected Xbox 360 .xex, APK packages and raw binaries</li>
+<li>x86, x86-64, ARM, Thumb, ARM64, MIPS, PowerPC and RISC-V disassembly</li>
 <li>Disassembly, control-flow graphs, strings, entropy, packer and crypto detection</li>
 <li>Edit text and numbers in compiled programs, including longer text on x86/x86-64 PE and ELF</li>
 <li>Hex editor and assembler patching with undo; the original file is left untouched</li>
@@ -71,7 +72,7 @@ python3 -m venv .venv
 .venv/bin/pip install -e ".[gui]"
 .venv/bin/decompx-gui</pre>
 <h2>Honest limits</h2>
-<p>This is an early (0.2) project. AI-decompiled code is often wrong, so check it against the disassembly: on our small test functions it behaved like the original in 69% of cases with function names and 43% without. Testing was mainly on Windows with small programs; DecompX itself has not yet been tested running on Linux.</p>
+<p>This is an early (0.3) project. AI-decompiled code is often wrong, so check it against the disassembly: on our small test functions it behaved like the original in 69% of cases with function names and 43% without. Testing was mainly on Windows with small programs; DecompX itself has not yet been tested running on Linux.</p>
 <p>MIT licensed. Only analyse and modify software you have the right to.</p>
 </main>
 </body>
