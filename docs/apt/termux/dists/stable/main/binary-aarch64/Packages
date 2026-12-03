@@ -1,14 +1,14 @@
 Package: decompx
-Version: 0.2.0
+Version: 0.3.0
 Architecture: aarch64
 Maintainer: FlaxyDitto-dev <225461658+FlaxyDitto-dev@users.noreply.github.com>
-Installed-Size: 43343
+Installed-Size: 43356
 Depends: python, llama-cpp, libc++ (>= 30)
 Section: devel
 Priority: optional
 Homepage: https://flaxyditto-dev.github.io/DecompX/
 Description: offline reverse engineering, patching and local-AI decompilation (command line)
-Filename: pool/decompx_0.2.0_termux_aarch64.deb
-Size: 5719520
-SHA256: 94a73a6f25c8811a8c6ab47494e2c6dda000e752fdbf49cad4e883efbc9af594
+Filename: pool/decompx_0.3.0_termux_aarch64.deb
+Size: 5719924
+SHA256: 30e783ba7b22d2761ddb5de42ad4526fcdd78e5687e322c1c041b2825f0ae309
 

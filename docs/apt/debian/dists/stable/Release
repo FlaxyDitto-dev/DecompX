@@ -2,9 +2,9 @@ Origin: DecompX
 Label: DecompX
 Suite: stable
 Codename: stable
-Date: Thu, 03 Dec 2026 09:22:32 UTC
+Date: Thu, 03 Dec 2026 11:47:03 UTC
 Architectures: amd64
 Components: main
 SHA256:
- 61301a900e8f9ff8031a09d3943b842820c7897066d9e4d1f3e15718baf77725 486 main/binary-amd64/Packages
- f67a2391b97709b1f920fd5edced94c3cd091e5d25b9b3a1ee551f0225214c67 366 main/binary-amd64/Packages.gz
+ 65b75a41c5c3d3e0accca550e200be17a340b2e9e04c7ceb861d46a80a98c5ff 486 main/binary-amd64/Packages
+ fcaf30b903398399729200bef54c5ced41843c781743f73e5bce23b149d5acc5 362 main/binary-amd64/Packages.gz
