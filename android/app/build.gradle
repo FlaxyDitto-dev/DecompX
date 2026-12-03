@@ -1,5 +1,6 @@
 // Build inputs come from environment variables:
-//   DECOMPX_JNI     folder with <abi>/lib{capstone,keystone}.so (packaging/build_native.sh); emulation is not in the app
+//   DECOMPX_JNI     folder with <abi>/lib{capstone,keystone,llama-server}.so (packaging/build_native.sh);
+//                   emulation is not in the app
 //   DECOMPX_PYDEPS  folder with the capstone and keystone Python packages, without native files
 //   DECOMPX_PYTHON  a Python 3.13 interpreter on this computer
 //   DECOMPX_KEYSTORE, DECOMPX_KEYSTORE_PASSWORD  release signing (optional)
@@ -26,8 +27,8 @@ android {
         applicationId "io.github.flaxyditto.decompx"
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName "0.1.0"
+        versionCode 2
+        versionName "0.2.0"
         ndk { abiFilters "arm64-v8a", "x86_64" }
     }
     sourceSets { main { jniLibs.srcDirs = [env("DECOMPX_JNI")] } }

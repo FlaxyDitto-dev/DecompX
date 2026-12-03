@@ -16,7 +16,7 @@ Ready-made builds are on the [releases page](https://github.com/FlaxyDitto-dev/D
 |---|---|---|
 | Windows x64 | `decompx.exe` (command line), `decompx-gui-windows-x64.zip` (desktop) | Not code-signed, so SmartScreen may warn |
 | Linux x86_64 | `decompx-linux-x86_64`, `decompx-gui-linux-x86_64.tar.gz` | Needs a recent glibc (built on Ubuntu 26.04) |
-| Android 8+ | `DecompX-0.1.0.apk` | Touch app: browse, edit text and numbers, patch, save. No emulation |
+| Android 8+ | `DecompX-0.2.0.apk` | Touch app: browse, edit text and numbers, patch, save, decompile. No emulation |
 | Termux, Debian/Ubuntu | `.deb`, or the repositories below | Command line only |
 
 ### Termux (pkg)
@@ -26,7 +26,9 @@ mkdir -p $PREFIX/etc/apt/keyrings $PREFIX/etc/apt/sources.list.d
 curl -fsSL https://flaxyditto-dev.github.io/DecompX/apt/decompx.asc -o $PREFIX/etc/apt/keyrings/decompx.asc
 echo "deb [signed-by=$PREFIX/etc/apt/keyrings/decompx.asc] https://flaxyditto-dev.github.io/DecompX/apt/termux stable main" > $PREFIX/etc/apt/sources.list.d/decompx.list
 pkg update
+pkg upgrade
 pkg install decompx
+decompx setup-ai
 ```
 
 ### Debian / Ubuntu amd64 (apt)
@@ -37,6 +39,7 @@ sudo curl -fsSL https://flaxyditto-dev.github.io/DecompX/apt/decompx.asc -o /etc
 echo "deb [signed-by=/etc/apt/keyrings/decompx.asc] https://flaxyditto-dev.github.io/DecompX/apt/debian stable main" | sudo tee /etc/apt/sources.list.d/decompx.list
 sudo apt update
 sudo apt install decompx
+decompx setup-ai
 ```
 
 These are this project's own repositories, not the official Termux or Debian ones. Packages that include
@@ -61,14 +64,29 @@ py -3.13 -m venv .venv
 
 Linux: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`
 
-For AI features install [Ollama](https://ollama.com) and pull a model:
+## Built-in AI
 
-```powershell
-ollama pull qwen2.5-coder:7b
+DecompX installs its own local AI. No other program or account is needed.
+
+```
+decompx setup-ai                 # decompiler: 0.87 GB, plus the engine (13-38 MB)
+decompx setup-ai --assistant     # optional, 1.28 GB more: questions, reviews, name suggestions
 ```
 
-DecompX picks the best installed model (override with `--model` or `DECOMPX_MODEL`). Only loopback Ollama hosts are
-accepted. Fallback: `pip install -e ".[llama]"` and set `DECOMPX_GGUF` to a local `.gguf` file.
+The desktop app, the command line and the Android app also offer the download the first time you need it.
+Downloads are checked against pinned checksums. After that everything runs offline on your device.
+
+- **Decompiler:** [LLM4Decompile 1.3B v1.5](https://huggingface.co/LLM4Binary/llm4decompile-1.3b-v1.5), for x86-64
+  functions of up to 400 instructions. Other code needs the assistant model, which is much weaker at decompiling.
+- **Engine:** [llama.cpp](https://github.com/ggml-org/llama.cpp). On Windows x64 it can use the GPU through Vulkan;
+  elsewhere the downloaded engine uses the CPU. In Termux it is the `llama-cpp` package; the APK includes it.
+- **How good it is:** on our small C test functions, the recompiled output behaved like the original in 155 of
+  224 cases (69%) when the program kept its function names, and 97 of 224 (43%) with names removed. Real programs
+  are harder than these tests. Always check the result against the disassembly. Method: `tools/bench/`.
+- **Speed:** a small function takes about a quarter of a second on a recent graphics card and around a second on a
+  desktop CPU. Large functions and phones take longer.
+- `DECOMPX_MODEL` / `DECOMPX_ASSISTANT_MODEL` select other GGUF files, `DECOMPX_ENGINE` another `llama-server`,
+  and `DECOMPX_HOME` where they are stored.
 
 ## CLI
 
@@ -139,7 +157,8 @@ Small takes `secret 30` as arguments.
 
 ## Building the packages
 
-- `packaging/build_native.sh <capstone|keystone|unicorn> <arm64-v8a|x86_64>` cross-compiles the engines with the Android NDK.
+- `packaging/build_native.sh <capstone|keystone|unicorn> <arm64-v8a|x86_64>` cross-compiles the engines with the Android NDK;
+  `packaging/build_llama.sh <abi>` builds the AI engine for the APK.
 - `python packaging/build_debs.py --help` builds the `.deb` files and signed apt repository.
 - `android/` is a Gradle project (Chaquopy); its inputs are listed at the top of `android/app/build.gradle`.
 

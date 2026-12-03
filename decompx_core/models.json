@@ -1,0 +1,16 @@
+{
+  "models": {
+    "decompiler": {
+      "name": "llm4decompile-1.3b-v1.5-Q4_K_M.gguf",
+      "url": "https://huggingface.co/DevQuasar-7/LLM4Binary.llm4decompile-1.3b-v1.5-GGUF/resolve/827e48d3e5e42837dc50ae0d75cae2b22d925c61/LLM4Binary.llm4decompile-1.3b-v1.5.Q4_K_M.gguf",
+      "sha256": "1357a2f0a13275e3e3776b59e7c491aff444f5b97bc556f890b6d23ef466960b",
+      "size": 873453504
+    },
+    "assistant": {
+      "name": "Qwen3.5-2B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
+      "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+      "size": 1280835840
+    }
+  }
+}

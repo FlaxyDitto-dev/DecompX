@@ -1,10 +1,11 @@
 """Disassembly, CFG, diffing, patching, emulation and C++ parity tests."""
+import hashlib
 import shutil
 import subprocess
 
 import pytest
 
-from decompx_core import ai_engine, analyzer, cfg, diff_engine, emulator, exporter, loader, structs
+from decompx_core import ai_engine, asm_text, local_ai, analyzer, cfg, diff_engine, emulator, exporter, loader, structs
 from decompx_core.disasm import disassemble
 from decompx_core.patcher import PatchError, Patcher, assemble
 from decompx_core.session import Session
@@ -207,10 +208,7 @@ def test_real_executable(tmp_path):
     assert emulator.Emulator(s.binary).call(s.resolve("triple"), [13]) & 0xFFFFFFFF == 40
 
 
-def test_ai_pipeline_offline_only():
-    with pytest.raises(ai_engine.AIError):
-        ai_engine.OllamaClient("http://example.com:11434")
-
+def test_assistant_pipeline():
     class Fake:
         replies = iter([])
 
@@ -230,24 +228,62 @@ def test_ai_pipeline_offline_only():
     assert fake.options == {"num_predict": 256}
 
 
-def test_generation_options_sent_on_every_request():
-    import io
-    import json
+def test_decompiler_model_keeps_real_names_and_hides_made_up_ones():
+    context = ai_engine.Context("listing")
+    context.name = "sub_1400"
+    context.asm = "<sub_1400>:\nendbr64\nlea    0x3e8(%rdi),%eax\nret"
 
-    sent = []
+    class Fake:
+        def complete(self, prompt):
+            self.prompt = prompt
+            yield "u32 func0(int a)\n{\n    return a + 0x3e8;\n}"
 
-    class Client(ai_engine.OllamaClient):
-        def _open(self, path, payload=None, timeout=600):
-            sent.append(payload)
-            return io.BytesIO(json.dumps({"message": {"content": "ok"}, "done": True}).encode() + b"\n")
+    fake = Fake()
+    code = ai_engine.decompile(fake, context)
+    assert "<func0>:" in fake.prompt and "sub_1400" not in fake.prompt
+    assert code == "typedef uint32_t u32;\nu32 sub_1400(int a)\n{\n    return a + 1000;\n}"
 
-    client = Client(model="m")
-    assert list(client.stream([])) == ["ok"]
-    list(client.stream([], num_predict=256))
-    for key, value in {"temperature": 0.1, "repeat_penalty": 1.18, "repeat_last_n": 128,
-                       "stop": ["```\n\n", "\n\n\n"]}.items():
-        assert all(p["options"][key] == value for p in sent)
-    assert [p["options"]["num_predict"] for p in sent] == [1024, 256]
+
+def test_real_names_reach_the_decompiler_model():
+    context = ai_engine.Context("listing")
+    context.name, context.asm = "bonus", "<bonus>:\nret"
+
+    class Fake:
+        def complete(self, prompt):
+            assert "<bonus>:" in prompt
+            yield "int bonus(void) { return 1; }"
+
+    assert ai_engine.decompile(Fake(), context) == "int bonus(void) { return 1; }"
+
+
+def test_windows_listing_uses_system_v_registers_and_shows_strings(tmp_path):
+    assert asm_text.to_system_v("%ecx,%edx") == "%edi,%esi"
+    assert asm_text.to_system_v("%rsi,%r8") == "%r9,%rdx"
+    code = assemble("lea rcx, [rip + 0x9]; mov eax, edx; ret", "x86_64", BASE).ljust(0x10, b"\xcc")
+    b = raw(tmp_path, code + b"secret\0\0")
+    b.fmt = "PE"
+    b.sections = [loader.Section(".text", BASE, 0x10, 0, 0x10, "r-x"),
+                  loader.Section(".rdata", BASE + 0x10, 8, 0x10, 8, "r--")]
+    text = asm_text.listing(b, cfg.build_function(b, BASE, "f"))
+    assert '(%rip),%rdi  # "secret"' in text and "mov    %esi,%eax" in text
+
+
+def test_downloads_are_checksummed(tmp_path, monkeypatch):
+    source = tmp_path / "blob"
+    source.write_bytes(b"model bytes")
+    good = hashlib.sha256(b"model bytes").hexdigest()
+    monkeypatch.setenv("DECOMPX_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(local_ai, "engine_path", lambda: source)
+    for digest, ok in (("0" * 64, False), (good, True)):
+        item = local_ai.Download("m.gguf", source.as_uri(), digest, 11)
+        monkeypatch.setitem(local_ai.MODELS, "decompiler", item)
+        if ok:
+            local_ai.install()
+            assert local_ai.model_path().read_bytes() == b"model bytes" and local_ai.missing() == []
+        else:
+            with pytest.raises(local_ai.AIError):
+                local_ai.install()
+            assert local_ai.model_path() is None and not list((tmp_path / "home").rglob("*.part"))
 
 
 @pytest.mark.parametrize("unit", [

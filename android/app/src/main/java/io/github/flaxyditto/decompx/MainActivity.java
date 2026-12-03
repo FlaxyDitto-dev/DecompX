@@ -72,6 +72,16 @@ public class MainActivity extends Activity {
             worker.execute(() -> script("done(" + id + "," + python(method, arguments) + ")"));
         }
 
+        /** Download progress; runs beside the worker thread, which is busy downloading. */
+        @JavascriptInterface
+        public String progress() {
+            try {
+                return Python.getInstance().getModule("mobile").callAttr("progress").toString();
+            } catch (RuntimeException error) {
+                return "";
+            }
+        }
+
         @JavascriptInterface
         public void openFile() {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);

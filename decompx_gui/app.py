@@ -104,8 +104,6 @@ class MainWindow(QMainWindow):
         self.tree.edit_text_requested.connect(self.edit_text)
         self.structs.changed.connect(lambda: self.tree.refresh_structs(self.session))
         self.emu.pc_changed.connect(self.disasm.goto)
-        self.chat.models.currentTextChanged.connect(
-            lambda _: setattr(self.decompiler, "model_name", self.chat.model))
 
         self.actions_list = []
         file_menu = self.menuBar().addMenu("&File")
@@ -134,7 +132,6 @@ class MainWindow(QMainWindow):
         self._action(analyse, "Binary report (entropy, packers, crypto)", self.report)
         self.statusBar().showMessage("Open a binary with Ctrl+O, or drop a file here. All analysis stays local.")
         self.setAcceptDrops(True)
-        self.chat.load_models()
 
     def _dock(self, title, widget, area, width):
         dock = QDockWidget(title, self)

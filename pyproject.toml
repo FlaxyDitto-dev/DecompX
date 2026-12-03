@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "decompx"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline-first reverse engineering, patching and local-AI decompilation workbench"
 readme = "README.md"
 requires-python = ">=3.10,<3.15"
@@ -20,7 +20,6 @@ dependencies = [
 
 [project.optional-dependencies]
 gui = ["PySide6>=6.6"]
-llama = ["llama-cpp-python>=0.2.80"]
 dev = ["pytest>=8", "PySide6>=6.6"]
 
 [project.scripts]
@@ -31,6 +30,9 @@ decompx-gui = "decompx_gui.app:main"
 
 [tool.setuptools]
 packages = ["decompx_core", "decompx_cli", "decompx_gui", "decompx_gui.widgets"]
+
+[tool.setuptools.package-data]
+decompx_core = ["models.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

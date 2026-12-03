@@ -1,14 +1,14 @@
 Package: decompx
-Version: 0.1.0
+Version: 0.2.0
 Architecture: amd64
 Maintainer: FlaxyDitto-dev <225461658+FlaxyDitto-dev@users.noreply.github.com>
-Installed-Size: 81534
+Installed-Size: 81550
 Depends: python3 (>= 3.10)
 Section: devel
 Priority: optional
 Homepage: https://flaxyditto-dev.github.io/DecompX/
 Description: offline reverse engineering, patching and local-AI decompilation (command line)
-Filename: pool/decompx_0.1.0_amd64.deb
-Size: 9596796
-SHA256: 433374391ce03e7c0c77ae59813daa85b993033e4c43b7ff787f49555ceb0a92
+Filename: pool/decompx_0.2.0_amd64.deb
+Size: 9597124
+SHA256: 03e2f9d7113228893f841470c67a7fabc1fb3d577e40a4177650907531947d10
 

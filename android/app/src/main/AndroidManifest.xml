@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Only used to reach an Ollama server on this device (127.0.0.1). -->
+    <!-- To download the AI model once, and to talk to the engine on 127.0.0.1. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="DecompX"

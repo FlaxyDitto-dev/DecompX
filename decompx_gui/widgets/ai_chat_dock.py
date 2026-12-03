@@ -1,8 +1,10 @@
 """Context-aware local AI assistant panel."""
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from decompx_core import ai_engine
+
+from . import ai_install
 
 from .. import theme, workers
 
@@ -13,14 +15,8 @@ class AIChatPanel(QWidget):
         self.context_provider, self.block_provider = context_provider, block_provider
         self.worker = None
         self.history = []
-        self.models = QComboBox()
-        self.models.addItem("auto")
-        refresh = QPushButton("↻")
-        refresh.setToolTip("Reload local model list")
-        refresh.clicked.connect(self.load_models)
-        top = QHBoxLayout()
-        top.addWidget(self.models, 1)
-        top.addWidget(refresh)
+        top = QLabel("Built-in assistant (offline). Its answers can be wrong.")
+        top.setWordWrap(True)
         actions = QHBoxLayout()
         for label, slot in (("Explain block", self.explain_block), ("Infer struct", lambda: self.task("struct")),
                             ("YARA rule", lambda: self.task("yara"))):
@@ -38,25 +34,10 @@ class AIChatPanel(QWidget):
         bottom.addWidget(self.input, 1)
         bottom.addWidget(self.stop_button)
         layout = QVBoxLayout(self)
-        layout.addLayout(top)
+        layout.addWidget(top)
         layout.addLayout(actions)
         layout.addWidget(self.transcript, 1)
         layout.addLayout(bottom)
-
-    @property
-    def model(self):
-        text = self.models.currentText()
-        return None if text == "auto" else text
-
-    def load_models(self):
-        def result(names):
-            current = self.models.currentText()
-            self.models.clear()
-            self.models.addItems(["auto"] + names)
-            self.models.setCurrentText(current)
-
-        workers.start(lambda w: ai_engine.OllamaClient().models(), result,
-                      lambda m: self._append(f"\n[local AI offline] {m}\n"))
 
     def reset(self):
         self.stop()
@@ -96,14 +77,17 @@ class AIChatPanel(QWidget):
         self._start(question, messages, question)
 
     def _start(self, label, messages, remember=None):
+        if not self.worker:
+            ai_install.ensure(self, "assistant", lambda: self._run(label, messages, remember))
+
+    def _run(self, label, messages, remember):
         if self.worker:
             return
         self._append(f"\n▶ {label}\n")
-        model = self.model
 
         def job(w):
             parts = []
-            for token in ai_engine.get_client(model).stream(messages):
+            for token in ai_engine.get_client().stream(messages):
                 if w.cancelled():
                     break
                 parts.append(token)

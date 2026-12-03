@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (QHBoxLayout, QInputDialog, QLabel, QMessageBox, Q
 
 from decompx_core import ai_engine, emulator, textedit
 
+from . import ai_install
+
 from .. import theme, workers
 from .literals_dialog import LiteralsDialog
 
@@ -21,10 +23,9 @@ class DecompilerPane(QWidget):
     def __init__(self):
         super().__init__()
         self.session = self.func = self.worker = None
-        self.model_name = None
         self.strings = {}
         self.editor = QPlainTextEdit(placeholderText="Select a function, then Decompile (F5). "
-                                                     "Requires a local Ollama model. Edits are saved with the project.")
+                                                     "Uses the built-in local AI. Edits are saved with the project.")
         self.editor.setFont(theme.mono(11))
         self.highlighter = theme.Highlighter(self.editor.document(), "cpp")
         self.status = QLabel("")
@@ -139,7 +140,7 @@ class DecompilerPane(QWidget):
 
     def save(self):
         if self.session and self.func:
-            self.session.db.save_lifted(self.func.address, self.editor.toPlainText(), self.model_name or "user")
+            self.session.db.save_lifted(self.func.address, self.editor.toPlainText(), "user")
             self.editor.document().setModified(False)
 
     def _busy(self, busy):
@@ -156,12 +157,20 @@ class DecompilerPane(QWidget):
     def decompile(self):
         if not self.func or self.worker:
             return
+        func = self.func
+        asm = ai_engine.function_context(self.session.binary, func, self.session.names()).asm
+        ai_install.ensure(self, "decompiler" if asm else "assistant",
+                          lambda: self.func is func and self._decompile())
+
+    def _decompile(self):
+        if not self.func or self.worker:
+            return
         session, func = self.session, self.func
         context = ai_engine.function_context(session.binary, func, session.names())
         previous = self.editor.toPlainText()
 
         def job(w):
-            client = ai_engine.get_client(self.model_name)
+            client = ai_engine.get_client()
             w.emit(("model", client.model))
             code = ai_engine.decompile(client, context, on_token=lambda t: w.emit(("token", t)),
                                        on_stage=lambda s: w.emit(("stage", s)), cancelled=w.cancelled)
@@ -229,6 +238,10 @@ class DecompilerPane(QWidget):
             self.renamed.emit()
 
     def suggest_name(self):
+        if self.func:
+            ai_install.ensure(self, "assistant", self._suggest_name)
+
+    def _suggest_name(self):
         if not self.func:
             return
         session, func = self.session, self.func
@@ -247,7 +260,7 @@ class DecompilerPane(QWidget):
                     QMessageBox.warning(self, "Rename", str(exc))
 
         self.status.setText("asking local model…")
-        workers.start(lambda w: ai_engine.suggest_name(ai_engine.get_client(self.model_name), context, w.cancelled),
+        workers.start(lambda w: ai_engine.suggest_name(ai_engine.get_client(), context, w.cancelled),
                       result, lambda m: QMessageBox.warning(self, "Local AI", m))
 
     def parity(self):

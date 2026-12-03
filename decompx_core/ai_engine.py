@@ -1,34 +1,22 @@
-"""Local-only AI: Ollama streaming client, llama-cpp-python fallback and lift/verify prompts."""
+"""Local-only AI: prompts and clean-up around the built-in models (see local_ai)."""
 from __future__ import annotations
 
 import json
-import os
 import re
-import urllib.error
-import urllib.request
 from collections import deque
 from typing import Callable, Iterable, Iterator
-from urllib.parse import urlparse
 
+from . import asm_text, local_ai
 from .disasm import make_cs
+from .local_ai import AIError
 
-# Ordered for speed on ordinary PCs; pick a larger model explicitly with --model or the GUI list.
-PREFERRED_MODELS = ("qwen2.5-coder:7b", "qwen2.5-coder:3b", "qwen2.5-coder", "deepseek-coder-v2",
-                    "qwen3", "gemma3", "codellama")
-
-
-class AIError(RuntimeError):
-    pass
-
-
-GENERATION_OPTIONS = {"temperature": 0.1, "repeat_penalty": 1.18, "repeat_last_n": 128, "num_predict": 1024,
-                      "stop": ["```\n\n", "\n\n\n"]}
+GENERATION_OPTIONS = {"num_predict": 1024}
 VERIFY_NUM_PREDICT = 256
 
 
 class RepetitionError(AIError):
     def __init__(self, partial: str):
-        super().__init__("model output stuck in a repetition loop; generation aborted (try a larger model)")
+        super().__init__("model output stuck in a repetition loop; generation aborted")
         self.partial = partial
 
 
@@ -87,121 +75,36 @@ def guard_stream(tokens: Iterable[str]) -> Iterator[str]:
             close()
 
 
-class OllamaClient:
-    def __init__(self, host: str | None = None, model: str | None = None, num_ctx: int = 8192):
-        host = host or os.environ.get("DECOMPX_OLLAMA_HOST", "http://127.0.0.1:11434")
-        if "//" not in host:
-            host = "http://" + host
-        if urlparse(host).hostname not in ("127.0.0.1", "localhost", "::1"):
-            raise AIError("DecompX is offline-only: the Ollama host must be on this machine")
-        self.host = host.rstrip("/")
-        self._model = model or os.environ.get("DECOMPX_MODEL")
-        self.num_ctx = num_ctx
-        # Ignore proxy environment variables so analysis data never leaves the machine.
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+class LocalClient:
+    """The built-in models. Decompiling uses the decompiler model; questions use the optional assistant."""
 
-    def _open(self, path: str, payload: dict | None = None, timeout: float = 600):
-        data = json.dumps(payload).encode() if payload is not None else None
-        req = urllib.request.Request(self.host + path, data=data, headers={"Content-Type": "application/json"})
-        try:
-            return self._opener.open(req, timeout=timeout)
-        except urllib.error.HTTPError as exc:
-            raise AIError(f"Ollama error {exc.code}: {exc.read().decode(errors='replace')[:300]}") from exc
-        except OSError as exc:
-            raise AIError(f"cannot reach Ollama at {self.host} ({exc}). Start it with `ollama serve`.") from exc
+    model = "decompx-decompiler"
 
-    def models(self) -> list[str]:
-        with self._open("/api/tags", timeout=5) as r:
-            return [m["name"] for m in json.load(r).get("models", [])]
-
-    @property
-    def model(self) -> str:
-        if self._model:
-            return self._model
-        installed = self.models()
-        if not installed:
-            raise AIError("no Ollama models installed; run e.g. `ollama pull qwen2.5-coder:7b`")
-        for want in PREFERRED_MODELS:
-            for have in installed:
-                if have == want or have.startswith(want + ":"):
-                    self._model = have
-                    return have
-        self._model = installed[0]
-        return self._model
-
-    @model.setter
-    def model(self, value: str):
-        self._model = value
+    def complete(self, prompt: str) -> Iterator[str]:
+        """Raw completion with the decompiler model."""
+        def tokens():
+            payload = {"prompt": prompt, "temperature": 0, "n_predict": 1024, "stop": ["\n# ", "<|EOT|>"]}
+            for event in local_ai.server("decompiler").events("/completion", payload):
+                if event.get("content"):
+                    yield event["content"]
+        return guard_stream(tokens())
 
     def stream(self, messages: list[dict], num_predict: int | None = None) -> Iterator[str]:
-        return guard_stream(self._stream(messages, num_predict))
-
-    def _stream(self, messages: list[dict], num_predict: int | None) -> Iterator[str]:
-        # A small context loads faster and needs less memory; grow only for long functions.
-        size = sum(len(m["content"]) for m in messages)
-        options = {**GENERATION_OPTIONS, "num_ctx": 4096 if size < 8000 else self.num_ctx}
-        if num_predict:
-            options["num_predict"] = num_predict
-        payload = {"model": self.model, "messages": messages, "stream": True, "think": False, "options": options,
-                   "keep_alive": "10m"}
-        try:
-            response = self._open("/api/chat", payload)
-        except AIError as exc:
-            if "think" not in str(exc):
-                raise
-            payload.pop("think")
-            response = self._open("/api/chat", payload)
-        with response as r:
-            for line in r:
-                if not line.strip():
-                    continue
-                chunk = json.loads(line)
-                if chunk.get("error"):
-                    raise AIError(chunk["error"])
-                text = chunk.get("message", {}).get("content", "")
+        """Chat with the assistant model."""
+        def tokens():
+            payload = {"messages": messages, "temperature": 0.1, "repeat_penalty": 1.1,
+                       "max_tokens": num_predict or GENERATION_OPTIONS["num_predict"],
+                       "chat_template_kwargs": {"enable_thinking": False}}
+            for event in local_ai.server("assistant").events("/v1/chat/completions", payload):
+                text = (event.get("choices") or [{}])[0].get("delta", {}).get("content")
                 if text:
                     yield text
-                if chunk.get("done"):
-                    break
-
-
-class LlamaCppClient:
-    """Embedded fallback; needs `pip install llama-cpp-python` and DECOMPX_GGUF=/path/model.gguf."""
-
-    def __init__(self, path: str | None = None, num_ctx: int = 8192):
-        path = path or os.environ.get("DECOMPX_GGUF")
-        if not path or not os.path.isfile(path):
-            raise AIError("set DECOMPX_GGUF to a local .gguf model file")
-        try:
-            from llama_cpp import Llama
-        except ImportError as exc:
-            raise AIError("llama-cpp-python is not installed (pip install decompx[llama])") from exc
-        self.model = os.path.basename(path)
-        self._llm = Llama(model_path=path, n_ctx=num_ctx, verbose=False)
-
-    def stream(self, messages: list[dict], num_predict: int | None = None) -> Iterator[str]:
-        return guard_stream(self._stream(messages, num_predict))
-
-    def _stream(self, messages: list[dict], num_predict: int | None) -> Iterator[str]:
-        o = GENERATION_OPTIONS
-        for chunk in self._llm.create_chat_completion(
-                messages=messages, stream=True, temperature=o["temperature"], repeat_penalty=o["repeat_penalty"],
-                max_tokens=num_predict or o["num_predict"], stop=o["stop"]):
-            text = chunk["choices"][0]["delta"].get("content")
-            if text:
-                yield text
+        return guard_stream(tokens())
 
 
 def get_client(model: str | None = None):
-    ollama = OllamaClient(model=model)
-    try:
-        ollama.models()
-        return ollama
-    except AIError as primary:
-        try:
-            return LlamaCppClient()
-        except AIError as fallback:
-            raise AIError(f"{primary}\nllama.cpp fallback unavailable: {fallback}") from fallback
+    """`model` is accepted for compatibility; DECOMPX_MODEL selects a different GGUF file."""
+    return LocalClient()
 
 
 SYSTEM = (
@@ -299,6 +202,13 @@ def decimal_numbers(code: str) -> str:
                   r"""|\b0[xX](?P<hex>[0-9a-fA-F]+)(?P<suffix>[uUlL]*)\b""", convert, code, flags=re.DOTALL)
 
 
+class Context(str):
+    """The readable listing (the string itself) plus the decompiler model's input for x86-64 code."""
+
+    asm: str | None = None
+    name: str = ""
+
+
 def function_context(binary, func, names: dict[int, str] | None = None, max_insns: int = 400) -> str:
     """Compact listing with globals, strings, imports and branch targets resolved to symbolic names."""
     names = names or {}
@@ -371,7 +281,11 @@ def function_context(binary, func, names: dict[int, str] | None = None, max_insn
     head = [f"Architecture: {binary.arch} ({binary.fmt})." + (f" ABI: {abi}." if abi else ""),
             f"Function {_identifier(func.name)}:"]
     data = ["Strings:"] + [f"  {k} = {v}" for k, v in legend.items()] if legend else []
-    return "\n".join(head + lines + data)
+    context = Context("\n".join(head + lines + data))
+    context.name = _identifier(func.name)
+    if binary.arch == "x86_64" and len(insns) <= max_insns:
+        context.asm = asm_text.listing(binary, func, names)
+    return context
 
 
 def extract_code(text: str) -> str:
@@ -426,20 +340,45 @@ def _hints(context: str) -> str:
     return " ".join(hints) + "\n\n" if hints else ""
 
 
+MODEL_PROMPT = "# This is the assembly code:\n{asm}\n# What is the source code?\n"
+
+
+def _collect(tokens, on_token, cancelled) -> str:
+    parts = []
+    for token in tokens:
+        if cancelled and cancelled():
+            raise AIError("cancelled")
+        parts.append(token)
+        if on_token:
+            on_token(token)
+    return "".join(parts)
+
+
 def decompile(client, context: str, on_token=None, on_stage=None, cancelled=None) -> str:
-    """Lift one function to C++20."""
+    """Lift one function to C. x86-64 uses the decompiler model; other code needs the assistant model."""
     if on_stage:
         on_stage("lift")
-    try:
-        reply = _ask(client, LIFT_PROMPT + _hints(context) + context, on_token, cancelled)
-    except RepetitionError as exc:
-        # Keep a code block that was already complete before the model started looping.
-        if not re.search(r"```[\w+]*\n.*?\n```", exc.partial, flags=re.DOTALL):
-            raise
-        reply = exc.partial
-    code = decimal_numbers(inline_strings(extract_code(reply), context))
+    asm = getattr(context, "asm", None)
+    if asm and hasattr(client, "complete"):
+        # A real name is a strong hint, so it is kept. Made-up names (sub_1400) become func0, as in training.
+        placeholder = context.name.startswith("sub_")
+        if placeholder:
+            asm = re.sub(rf"(?<![\w]){re.escape(context.name)}(?![\w])", "func0", asm)
+        reply = _collect(client.complete(MODEL_PROMPT.format(asm=asm)), on_token, cancelled).strip()
+        code = re.sub(r"\bfunc0\b", lambda _: context.name, reply) if placeholder else reply
+        code = decimal_numbers(code)
+        code = asm_text.prelude(code) + code
+    else:
+        try:
+            reply = _ask(client, LIFT_PROMPT + _hints(context) + context, on_token, cancelled)
+        except RepetitionError as exc:
+            # Keep a code block that was already complete before the model started looping.
+            if not re.search(r"```[\w+]*\n.*?\n```", exc.partial, flags=re.DOTALL):
+                raise
+            reply = exc.partial
+        code = decimal_numbers(inline_strings(extract_code(reply), context))
     if "{" not in code:
-        raise AIError("the model did not return C++ code; try again or use a larger model")
+        raise AIError("the model did not return code for this function")
     if code.count("{") != code.count("}"):
         code += "\n// [DecompX] output looks truncated (unbalanced braces)"
     return code

@@ -89,11 +89,9 @@ async function openFunction(address) {
   const view = clear();
   el("h3", data.name, view);
   el("button", "← Functions", view).onclick = () => show("Functions");
-  el("button", "Decompile (Ollama)", view).onclick = async () => {
-    status("Asking the local model; this can take minutes…");
-    const code = await call("decompile", address);
-    el("pre", code, view).scrollIntoView();
-  };
+  const ai = el("div", null, null);
+  el("button", "Decompile (on this device)", view).onclick = () => decompile(address, ai);
+  view.appendChild(ai);
   el("pre", data.text, view);
   if (lits.strings.length) el("h3", "Text used here (tap to edit)", view);
   for (const [at, text] of lits.strings) row(view, at, text, () => editString(at, text, () => openFunction(address)));
@@ -117,6 +115,27 @@ async function openFunction(address) {
     await openFunction(address);
     status("patched");
   };
+}
+
+async function decompile(address, box) {
+  box.textContent = "";
+  const need = await call("ai_needed", address);
+  const run = async () => {
+    box.textContent = "";
+    const request = call("decompile", address);  // call() sets its own status, so set ours after it
+    status("Decompiling on this device; this can take a minute or more…");
+    el("pre", await request, box).scrollIntoView();
+  };
+  if (!need.download) return run();
+  el("div", "The built-in AI needs a one-time download: " + need.download +
+    ". After that it works offline. Wi-Fi is recommended.", box);
+  el("button", "Download", box).onclick = async () => {
+    box.textContent = "";
+    const timer = setInterval(() => { const text = Native.progress(); if (text) status(text); }, 500);
+    try { await call("ai_install", need.kind); } finally { clearInterval(timer); }
+    await run();
+  };
+  el("button", "Not now", box).onclick = () => { box.textContent = ""; };
 }
 
 async function searchList(view, method, placeholder, onTap) {

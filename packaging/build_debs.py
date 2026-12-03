@@ -189,7 +189,7 @@ def main():
         termux = []
         for arch in ANDROID_ABIS:
             tree = stage("termux", arch, work, args.native, args.licenses)
-            termux.append((arch, *build_deb(tree, arch, "python", args.out, f"decompx_{VERSION}_termux_{arch}.deb")))
+            termux.append((arch, *build_deb(tree, arch, "python, llama-cpp, libc++ (>= 30)", args.out, f"decompx_{VERSION}_termux_{arch}.deb")))
         tree = stage("debian", "amd64", work, args.native, args.licenses)
         debian = [("amd64", *build_deb(tree, "amd64", "python3 (>= 3.10)", args.out,
                                        f"decompx_{VERSION}_amd64.deb"))]

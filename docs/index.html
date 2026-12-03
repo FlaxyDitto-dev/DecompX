@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DecompX – free offline reverse engineering, binary patching and local AI decompiler</title>
-<meta name="description" content="DecompX is a free, open-source, offline reverse engineering workbench for Windows and Linux: disassembler, control-flow graphs, hex editor, string patching, emulation and local AI decompilation with Ollama.">
+<meta name="description" content="DecompX is a free, open-source, offline reverse engineering workbench for Windows and Linux: disassembler, control-flow graphs, hex editor, string patching, emulation and a built-in local AI decompiler.">
 <link rel="canonical" href="https://flaxyditto-dev.github.io/DecompX/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="DecompX – offline reverse engineering workbench">
@@ -38,13 +38,16 @@ pre{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:14px;o
 curl -fsSL https://flaxyditto-dev.github.io/DecompX/apt/decompx.asc -o $PREFIX/etc/apt/keyrings/decompx.asc
 echo "deb [signed-by=$PREFIX/etc/apt/keyrings/decompx.asc] https://flaxyditto-dev.github.io/DecompX/apt/termux stable main" > $PREFIX/etc/apt/sources.list.d/decompx.list
 pkg update
-pkg install decompx</pre>
+pkg upgrade
+pkg install decompx
+decompx setup-ai</pre>
 <h3>Debian / Ubuntu amd64</h3>
 <pre>sudo mkdir -p /etc/apt/keyrings
 sudo curl -fsSL https://flaxyditto-dev.github.io/DecompX/apt/decompx.asc -o /etc/apt/keyrings/decompx.asc
 echo "deb [signed-by=/etc/apt/keyrings/decompx.asc] https://flaxyditto-dev.github.io/DecompX/apt/debian stable main" | sudo tee /etc/apt/sources.list.d/decompx.list
 sudo apt update
-sudo apt install decompx</pre>
+sudo apt install decompx
+decompx setup-ai</pre>
 <h2>Features</h2>
 <ul>
 <li>Load PE, ELF, Mach-O and raw binaries</li>
@@ -52,7 +55,7 @@ sudo apt install decompx</pre>
 <li>Edit text and numbers in compiled programs, including longer text on x86/x86-64 PE and ELF</li>
 <li>Hex editor and assembler patching with undo; the original file is left untouched</li>
 <li>Emulation with Unicorn, binary diffing, YARA and CMake export</li>
-<li>AI decompilation that runs on your own machine through Ollama</li>
+<li>Built-in AI decompiler for x86-64 that runs on your own device: one download (about 0.9 GB), then offline</li>
 </ul>
 <h2>Install from source</h2>
 <p>Needs Python 3.10–3.14. On Windows:</p>
@@ -68,7 +71,7 @@ python3 -m venv .venv
 .venv/bin/pip install -e ".[gui]"
 .venv/bin/decompx-gui</pre>
 <h2>Honest limits</h2>
-<p>This is an early (0.1) project. AI-decompiled code is often wrong, so check it against the disassembly. Testing was mainly on Windows with small programs; DecompX itself has not yet been tested running on Linux.</p>
+<p>This is an early (0.2) project. AI-decompiled code is often wrong, so check it against the disassembly: on our small test functions it behaved like the original in 69% of cases with function names and 43% without. Testing was mainly on Windows with small programs; DecompX itself has not yet been tested running on Linux.</p>
 <p>MIT licensed. Only analyse and modify software you have the right to.</p>
 </main>
 </body>

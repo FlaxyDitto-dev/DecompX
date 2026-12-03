@@ -9,12 +9,16 @@ from com.chaquo.python import Python
 # Capstone looks for a file, so point them at the app's unpacked native libraries.
 _libraries = Python.getPlatform().getApplication().getApplicationInfo().nativeLibraryDir
 os.environ["LIBCAPSTONE_PATH"] = _libraries
+# The AI engine ships inside the APK; downloaded models live in the app's private storage.
+_files = Python.getPlatform().getApplication().getFilesDir().getAbsolutePath()
+os.environ["DECOMPX_ENGINE"] = os.path.join(_libraries, "libllama-server.so")
+os.environ["DECOMPX_HOME"] = os.path.join(_files, "ai")
 
-from decompx_core import ai_engine, textedit
+from decompx_core import ai_engine, local_ai, textedit
 from decompx_core.session import Session
 
 LIMIT = 3000
-state: dict = {"session": None, "strings_at": {}}
+state: dict = {"session": None, "strings_at": {}, "progress": ""}
 
 
 def _session() -> Session:
@@ -133,16 +137,42 @@ def save(path: str):
     return path
 
 
-def decompile(address: str):
-    """Needs Ollama running on this device (for example inside Termux)."""
+def _context(address: str):
     s = _session()
-    client = ai_engine.get_client(None)
-    context = ai_engine.function_context(s.binary, _function(address), s.names())
-    return ai_engine.decompile(client, context)
+    return ai_engine.function_context(s.binary, _function(address), s.names())
+
+
+def ai_needed(address: str):
+    """The download still needed to decompile this function, if any."""
+    kind = "decompiler" if _context(address).asm else "assistant"
+    needed = local_ai.missing(kind)
+    return {"kind": kind, "download": local_ai.describe(needed) if needed else ""}
+
+
+def ai_install(kind: str):
+    def report(name, done, total):
+        state["progress"] = f"Downloading the AI model… {done * 100 // max(total, 1)}%"
+
+    try:
+        local_ai.install(kind, report)
+    finally:
+        state["progress"] = ""
+    return "installed"
+
+
+def progress() -> str:
+    """Read from another thread while ai_install runs."""
+    return state["progress"]
+
+
+def decompile(address: str):
+    """Runs the built-in model on this device; nothing leaves it."""
+    return ai_engine.decompile(ai_engine.get_client(), _context(address))
 
 
 CALLS = {f.__name__: f for f in (open_file, info, functions, disasm, literals, strings, set_string, set_constant,
-                                 assemble, hexdump, undo, redo, save, decompile)}
+                                 assemble, hexdump, undo, redo, save, ai_needed,
+                                 ai_install, decompile)}
 
 
 def call(method: str, arguments: str) -> str:

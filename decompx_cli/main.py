@@ -14,7 +14,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.tree import Tree
 
-from decompx_core import ai_engine, analyzer, diff_engine, disasm as dis, emulator, exporter, textedit
+from decompx_core import ai_engine, analyzer, diff_engine, disasm as dis, emulator, exporter, local_ai, textedit
 from decompx_core.patcher import PatchError
 from decompx_core.session import Session
 
@@ -186,28 +186,67 @@ def cfg(file: Path = FILE, target: Optional[str] = TARGET, fn: Optional[str] = F
         console.print(f"wrote {safe(dot)}")
 
 
+def install_ai(kind: str, yes: bool):
+    """Download what `kind` still needs, after asking."""
+    needed = local_ai.missing(kind)
+    if not needed:
+        return
+    err.print(f"The local AI needs a one-time download: {safe(local_ai.describe(needed))}")
+    if not yes and not (sys.stdin.isatty() and typer.confirm("Download now?", default=True)):
+        raise ValueError(f"not installed; run `decompx setup-ai{' --assistant' if kind == 'assistant' else ''}`")
+    shown = {}
+
+    def progress(name, done, total):
+        percent = done * 100 // max(total, 1)
+        if percent // 10 != shown.get(name):
+            shown[name] = percent // 10
+            err.print(f"[dim]  {safe(name)} {percent}%[/]")
+
+    local_ai.install(kind, progress)
+    err.print("[green]installed[/]")
+
+
+@command("setup-ai")
+def setup_ai(assistant: bool = typer.Option(False, "--assistant",
+                                            help="Also install the model for questions, reviews and names"),
+             yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask before downloading")):
+    """Install the built-in local AI (one download, then it works offline)."""
+    install_ai("decompiler", yes)
+    if assistant:
+        install_ai("assistant", yes)
+    models()
+
+
 @command()
 def models():
-    """List local Ollama models and the one DecompX would use."""
-    client = ai_engine.OllamaClient()
-    for m in client.models():
-        console.print(("[cyan]* [/]" if m == client.model else "  ") + safe(m))
+    """Show which parts of the built-in AI are installed."""
+    engine = local_ai.engine_path()
+    console.print(f"engine      {safe(engine) if engine else 'not installed'}")
+    for kind in local_ai.MODELS:
+        path = local_ai.model_path(kind)
+        console.print(f"{kind:<11} {safe(path) if path else 'not installed'}")
 
 
 @command()
 def decompile(file: Path = FILE, target: Optional[str] = TARGET, fn: Optional[str] = FN,
-              model: Optional[str] = typer.Option(None, "--model"),
               verify: bool = typer.Option(False, "--verify", help="Add a short review of the lifted code"),
               rename: bool = typer.Option(False, "--auto-name", help="Also suggest and store a function name"),
               output: Optional[Path] = typer.Option(None, "--output", "-o"),
               project: Optional[Path] = PROJECT, arch: Optional[str] = ARCH, base: str = BASE):
-    """Lift a function to C++20 with a local model (defaults to the user's main)."""
+    """Decompile a function to C with the built-in local AI (defaults to the user's main)."""
     s = open_session(file, project, arch, base)
     f = s.function(pick(s, target, fn))
-    client = ai_engine.get_client(model)
+    client = ai_engine.get_client()
     context = ai_engine.function_context(s.binary, f, s.names())
-    err.print(f"[dim]model: {safe(client.model)}[/]")
-    with err.status("lifting with the local model..."):
+    if context.asm:
+        install_ai("decompiler", False)
+    else:
+        err.print("[dim]the decompiler model covers x86-64 functions of up to 400 instructions; "
+                  "using the assistant model instead[/]")
+        install_ai("assistant", False)
+    if verify or rename:
+        install_ai("assistant", False)
+    with err.status("decompiling with the local model..."):
         code = ai_engine.decompile(client, context)
     console.print(Syntax(_CONTROL.sub("?", code), "cpp", theme="ansi_dark"))
     s.db.save_lifted(f.address, code, client.model)
